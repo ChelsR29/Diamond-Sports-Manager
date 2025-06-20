@@ -1,0 +1,38 @@
+.profile-page {
+  height: 100vh;
+  background-color: #fefef2;
+  color: #1f2937;
+  font-family: 'Segoe UI', sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-main {
+  flex-grow: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 2rem;
+}
+
+.profile-card {
+  background: linear-gradient(135deg, #ffffff 0%, #f9f9f6 100%);
+  border: 4px double #002d62;
+  border-radius: 0.5rem;
+  padding: 2rem;
+  max-width: 500px;
+  width: 100%;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  text-align: center;
+}
+
+.profile-card h2 {
+  font-size: 1.5rem;
+  color: #002d62;
+  margin-bottom: 1rem;
+}
+
+.profile-card p {
+  font-size: 1.125rem;
+  margin: 0.5rem 0;
+}

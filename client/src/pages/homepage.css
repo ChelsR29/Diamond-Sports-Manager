@@ -1,3 +1,6 @@
+body{
+  margin: 0px;
+}
 .homepage {
   height: 100vh;
   background-color: #fefef2; /* light tan background */

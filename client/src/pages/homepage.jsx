@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import "./Homepage.css";
 
 
@@ -8,7 +9,7 @@ function Homepage() {
   const [imageLoaded, setImageLoaded] = useState(false);
 
   useEffect(() => {
-    fetch("http://localhost:5001/api/home")
+    fetch("http://localhost:5001/api/")
       .then((res) => res.json())
       .then((data) => setHomeData(data));
   }, []);
@@ -19,12 +20,8 @@ function Homepage() {
       <header className="homepage-header">
         <h1 className="homepage-title">DIAMOND SPORTS MANAGER</h1>
         <nav className="homepage-nav">
-          <a href="/home" className="homepage-link">
-            Home
-          </a>
-          <a href="/login" className="homepage-link">
-            Login
-          </a>
+            <Link to="/" className="homepage-link">Home</Link>
+            <Link to="/login" className="homepage-link">Login</Link>
         </nav>
       </header>
 
