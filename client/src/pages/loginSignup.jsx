@@ -38,6 +38,7 @@ function LoginSignup() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
+        credentials: "include",
       });
 
       const data = await res.json();
@@ -47,10 +48,11 @@ function LoginSignup() {
         return;
       }
 
-      localStorage.setItem("user", JSON.stringify(data.user || payload));
-
+      // Store JWT and user data if login
       if (action === "Login") {
-        if ((data.user || {}).role === "coach") {
+        localStorage.setItem("user", JSON.stringify(data.user)); // ⬅️ Store user
+
+        if (data.user.role === "coach") {
           navigate("/profile");
         } else {
           navigate("/team-dashboard");
@@ -121,7 +123,7 @@ function LoginSignup() {
                       required
                     >
                       <option value="">Select a team</option>
-                      {/* Replace with dynamic list of teams */}
+                      {/* Dynamic team list will go here */}
                     </select>
 
                     <label htmlFor="playerName">Select Your Name</label>
@@ -132,7 +134,7 @@ function LoginSignup() {
                       required
                     >
                       <option value="">Select your name</option>
-                      {/* Replace with dynamic list based on selected team */}
+                      {/* Dynamic player list will go here */}
                     </select>
                   </>
                 )}
@@ -166,6 +168,7 @@ function LoginSignup() {
 }
 
 export default LoginSignup;
+
 
 
 

@@ -7,7 +7,7 @@ const userSchema = new mongoose.Schema({
   password: { type: String, required: true },
   role: { type: String, enum: ["coach", "player"], required: true },
   teamId: { type: mongoose.Schema.Types.ObjectId, ref: "Team" },
-  playerName: { type: String } // player’s name from team roster
+  playerId: { type: mongoose.Schema.Types.ObjectId, ref: "Player" }
 });
 
 userSchema.pre("save", async function (next) {

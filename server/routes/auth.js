@@ -1,28 +1,28 @@
 const express = require("express");
+const jwt = require("jsonwebtoken");
 const router = express.Router();
 const User = require("../models/User");
 const Team = require("../models/Team");
+
+router.get("/", (req, res) => {
+  res.json({ message: "Welcome to the Diamond Sports Manager API" });
+});
+
 
 // POST /api/signup
 router.post("/signup", async (req, res) => {
   const { username, password, role, teamId, playerName } = req.body;
 
   try {
-    // Check for existing username
     const existingUser = await User.findOne({ username });
     if (existingUser) {
       return res.status(400).json({ error: "Username already exists" });
     }
 
     if (role === "coach") {
-      // Create coach
-      const newCoach = new User({
-        username,
-        password,
-        role,
-      });
-
+      const newCoach = new User({ username, password, role });
       await newCoach.save();
+
       return res.status(201).json({ message: "Coach account created successfully" });
     }
 
@@ -31,7 +31,6 @@ router.post("/signup", async (req, res) => {
         return res.status(400).json({ error: "Team and player name are required for player signup" });
       }
 
-      // Validate that team and player name exist
       const team = await Team.findById(teamId);
       if (!team) {
         return res.status(404).json({ error: "Team not found" });
@@ -42,15 +41,9 @@ router.post("/signup", async (req, res) => {
         return res.status(400).json({ error: "Player name not found on this team's roster" });
       }
 
-      const newPlayer = new User({
-        username,
-        password,
-        role,
-        teamId,
-        playerName
-      });
-
+      const newPlayer = new User({ username, password, role, teamId, playerName });
       await newPlayer.save();
+
       return res.status(201).json({ message: "Player account created successfully" });
     }
 
@@ -68,29 +61,48 @@ router.post("/login", async (req, res) => {
 
   try {
     const user = await User.findOne({ username });
-    if (!user) {
+    if (!user || !(await user.comparePassword(password))) {
       return res.status(401).json({ error: "Invalid username or password" });
     }
 
-    const isMatch = await user.comparePassword(password);
-    if (!isMatch) {
-      return res.status(401).json({ error: "Invalid username or password" });
-    }
+    const token = jwt.sign(
+      { _id: user._id, role: user.role },
+      process.env.JWT_SECRET,
+      { expiresIn: "1d" }
+    );
 
-    // Success: send back user info (you could also send JWT here)
-    res.status(200).json({
-      message: "Login successful",
-      user: {
-        id: user._id,
-        username: user.username,
-        role: user.role
-      }
-    });
+
+    res
+      .cookie("token", token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "Strict",
+        maxAge: 60 * 60 * 1000, // 1 hour
+      })
+      .status(200)
+      .json({
+        message: "Login successful",
+        user: {
+          id: user._id,
+          username: user.username,
+          role: user.role,
+        },
+      });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Server error" });
   }
 });
 
+router.post("/logout", (req, res) => {
+  res.clearCookie("token", {
+    httpOnly: true,
+    sameSite: "Strict",
+    secure: process.env.NODE_ENV === "production",
+  });
+  res.json({ message: "Logged out successfully" });
+});
+
 
 module.exports = router;
+

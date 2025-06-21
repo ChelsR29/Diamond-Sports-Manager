@@ -1,46 +1,68 @@
 body{
   margin: 0px;
 }
+
+/* Homepage Layout */
 .homepage {
   height: 100vh;
-  background-color: #fefef2; /* light tan background */
-  color: #1f2937; /* dark gray text */
+  background-color: #fefef2;
+  color: #1f2937;
   font-family: 'Segoe UI', sans-serif;
   display: flex;
   flex-direction: column;
 }
 
+/* Header */
 .homepage-header {
-  border-bottom: 2px solid #c8102e; /* baseball red */
-  background-color: #002d62; /* deep navy */
+  border-bottom: 2px solid #c8102e;
+  background-color: #002d62;
   padding: 1rem 2rem;
 }
 
+/* Title */
 .homepage-title {
   text-align: center;
   font-size: 1.875rem;
   font-weight: bold;
   letter-spacing: 0.05em;
-  color: #ffffff; /* white title text */
+  color: #ffffff;
   margin-bottom: 1rem;
 }
 
+/* Nav Container */
 .homepage-nav {
   display: flex;
   justify-content: space-between;
+  align-items: center;
 }
 
-.homepage-link {
+/* Left + Right Nav Sections */
+.nav-left,
+.nav-right {
+  display: flex;
+  gap: 1.5rem;
+}
+
+/* Link + Button Styling */
+.homepage-link,
+.logout-button {
   color: #ffffff;
   font-size: 1.125rem;
-  text-decoration: none;
   font-weight: 600;
+  text-decoration: none;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 0;
 }
 
-.homepage-link:hover {
+.homepage-link:hover,
+.logout-button:hover {
+  color: #ffcc00;
   text-decoration: underline;
-  color: #ffcc00; /* yellow/gold hover for contrast */
 }
+
 
 .homepage-main {
   display: flex;
