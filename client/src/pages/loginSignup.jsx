@@ -1,10 +1,15 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { useLazyQuery, useMutation } from "@apollo/client";
+import {
+  GET_TEAMS,
+  GET_TEAM_PLAYERS,
+} from "../utils/queries";
+import { LOGIN, SIGNUP } from "../utils/mutations";
 import "./LoginSignup.css";
 
 function LoginSignup() {
   const navigate = useNavigate();
-
   const [action, setAction] = useState("Login");
   const [role, setRole] = useState("coach");
   const [formData, setFormData] = useState({
@@ -15,55 +20,95 @@ function LoginSignup() {
   });
   const [error, setError] = useState("");
 
+  const [teams, setTeams] = useState([]);
+  const [players, setPlayers] = useState([]);
+
+  const [fetchTeams] = useLazyQuery(GET_TEAMS, {
+    fetchPolicy: "network-only",
+    context: { credentials: "include" },
+    onCompleted: (data) => setTeams(data.teams),
+    onError: (err) => console.error("Fetch teams error:", err),
+  });
+
+  const [fetchPlayers] = useLazyQuery(GET_TEAM_PLAYERS, {
+    fetchPolicy: "network-only",
+    context: { credentials: "include" },
+    onCompleted: (data) => setPlayers(data.teamPlayers),
+    onError: (err) => console.error("Fetch players error:", err),
+  });
+
+  const [loginMutation] = useMutation(LOGIN, {
+    context: { credentials: "include" },
+  });
+
+  const [signupMutation] = useMutation(SIGNUP, {
+    context: { credentials: "include" },
+  });
+
+  useEffect(() => {
+    if (action === "Signup" && role === "player") {
+      fetchTeams();
+    }
+  }, [action, role]);
+
+  useEffect(() => {
+    if (formData.teamId) {
+      fetchPlayers({ variables: { teamId: formData.teamId } });
+    }
+  }, [formData.teamId]);
+
   const updateFormData = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
 
-    const endpoint = action === "Login" ? "/api/login" : "/api/signup";
-    const payload =
-      action === "Signup"
-        ? { ...formData, role }
-        : { username: formData.username, password: formData.password };
-
     try {
-      const res = await fetch(`http://localhost:5001${endpoint}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-        credentials: "include",
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        setError(data.error || "Something went wrong.");
-        return;
-      }
-
-      // Store JWT and user data if login
       if (action === "Login") {
-        localStorage.setItem("user", JSON.stringify(data.user)); // ⬅️ Store user
+        const { data } = await loginMutation({
+          variables: {
+            username: formData.username,
+            password: formData.password,
+          },
+        });
 
-        if (data.user.role === "coach") {
-          navigate("/profile");
-        } else {
-          navigate("/team-dashboard");
+        if (action === "Login") {
+          const { data } = await loginMutation({
+            variables: {
+              username: formData.username,
+              password: formData.password,
+            },
+          });
+
+          console.log("Login mutation result:", data);
+
+          if (!data?.login) {
+            setError("Invalid login. Please check your credentials.");
+            return;
+          }
+
+          navigate(data.login.role === "coach" ? "/profile" : "/team-dashboard");
         }
+
       } else {
-        alert("Signup successful! You can now log in.");
-        setAction("Login");
+        const { data } = await signupMutation({
+          variables: {
+            ...formData,
+            role,
+          },
+        });
+
+        if (data?.signup) {
+          alert("Signup successful! You can now log in.");
+          setAction("Login");
+        }
       }
     } catch (err) {
       console.error(err);
-      setError("Server error");
+      setError(err.message || "Something went wrong.");
     }
   };
 
@@ -88,6 +133,7 @@ function LoginSignup() {
               value={formData.username}
               onChange={updateFormData}
               required
+              autoComplete="username"
             />
             <input
               type="password"
@@ -96,6 +142,7 @@ function LoginSignup() {
               value={formData.password}
               onChange={updateFormData}
               required
+              autoComplete="current-password"
             />
 
             {action === "Signup" && (
@@ -123,7 +170,11 @@ function LoginSignup() {
                       required
                     >
                       <option value="">Select a team</option>
-                      {/* Dynamic team list will go here */}
+                      {teams.map((team) => (
+                        <option key={team._id} value={team._id}>
+                          {team.name}
+                        </option>
+                      ))}
                     </select>
 
                     <label htmlFor="playerName">Select Your Name</label>
@@ -134,7 +185,11 @@ function LoginSignup() {
                       required
                     >
                       <option value="">Select your name</option>
-                      {/* Dynamic player list will go here */}
+                      {players.map((player) => (
+                        <option key={player._id} value={player.name}>
+                          {player.name}
+                        </option>
+                      ))}
                     </select>
                   </>
                 )}
@@ -143,22 +198,14 @@ function LoginSignup() {
 
             {error && <p className="error-message">{error}</p>}
 
-            <button type="submit" className="auth-button">
-              {action}
-            </button>
+            <button type="submit" className="auth-button">{action}</button>
           </form>
 
           <div className="auth-toggle">
             {action === "Login" ? (
-              <p>
-                Don’t have an account?{" "}
-                <button onClick={() => setAction("Signup")}>Sign Up</button>
-              </p>
+              <p>Don’t have an account? <button onClick={() => setAction("Signup")}>Sign Up</button></p>
             ) : (
-              <p>
-                Already have an account?{" "}
-                <button onClick={() => setAction("Login")}>Log In</button>
-              </p>
+              <p>Already have an account? <button onClick={() => setAction("Login")}>Log In</button></p>
             )}
           </div>
         </div>

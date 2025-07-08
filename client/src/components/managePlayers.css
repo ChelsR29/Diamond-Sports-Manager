@@ -13,6 +13,7 @@
 
 /* Form Section */
 .player-form {
+  position: relative; /* 🔑 Add this */
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -20,9 +21,10 @@
   padding: 1.5rem;
   border-radius: 0.5rem;
   border: 2px solid #002d62;
-  overflow-x: auto; /* prevent overflow issues */
-  max-width: 100%; /* ensures it won't go off screen */
+  max-width: 100%;
+  overflow: visible; /* ✅ Allow dropdown to overflow if needed */
 }
+
 
 .form-row {
   display: flex;
@@ -51,6 +53,58 @@
   width: 100%;
 }
 
+.react-select__menu {
+  z-index: 9999 !important;
+  position: absolute !important;
+}
+
+/* Match your input field height and spacing */
+.react-select-container {
+  margin-top: 12px;
+  flex: 1 1 150px;
+  min-width: 150px;
+}
+
+/* Style the control (the visible dropdown) */
+.react-select-container .react-select__control {
+  border: 2px solid #9ca3af;
+  border-radius: 0.375rem;
+  font-size: 1rem;
+  min-height: 38.5px;   /* ✅ this keeps it aligned initially */
+  height: auto;         /* ✅ let it grow with content */
+}
+
+.react-select__control {
+  height: 38.5px;
+  padding: 0 0.5rem;
+  display: flex;
+  align-items: center;
+}
+
+.react-select-container .react-select__value-container {
+  max-height: 38.5px;         /* ⬅️ adjust this as needed */
+  overflow-y: auto;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+
+.react-select-container .react-select__value-container::-webkit-scrollbar {
+  height: 4px;
+}
+
+.react-select-container .react-select__value-container::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 4px;
+}
+
+
+/* Ensure the multi-value tags fit nicely */
+.react-select-container .react-select__multi-value {
+  margin: 2px;
+}
+
+
 /* Buttons */
 .button-group {
   display: flex;
@@ -60,7 +114,8 @@
 }
 
 .add-button,
-.update-button {
+.update-button,
+.cancel-button {
   padding: 0.5rem 1rem;
   font-weight: 600;
   border: none;
@@ -86,6 +141,15 @@
 
 .update-button:hover {
   background-color: #1e40af;
+}
+
+.cancel-button {
+  background-color: #f63b3b; 
+  color: white;
+}
+
+.cancel-button:hover {
+  background-color: #af1e1e;
 }
 
 .sort-toggle {
@@ -120,7 +184,7 @@
 }
 
 .player-card {
-  margin-top: 1rem;
+  margin-bottom: 1rem;
   background-color: #fffff4;
   padding: 1rem;
   border-radius: 0.5rem;

@@ -1,40 +1,38 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useQuery, useMutation } from "@apollo/client";
+import { GET_ME } from "../utils/queries";
+import { LOGOUT } from "../utils/mutations";
 import "./Homepage.css";
 
 function Homepage() {
   const navigate = useNavigate();
-  const [user, setUser] = useState(null);
   const [imageLoaded, setImageLoaded] = useState(false);
 
+  const { data, loading, error } = useQuery(GET_ME, {
+    fetchPolicy: "network-only",
+    context: { credentials: "include" }, // include cookies
+  });
+
+  const [logoutMutation] = useMutation(LOGOUT, {
+    context: { credentials: "include" },
+  });
+
   useEffect(() => {
-    // Fetch user info via JWT cookie
-    const fetchUser = async () => {
-      try {
-        const res = await fetch("http://localhost:5001/api/profile", {
-          method: "GET",
-          credentials: "include",
-        });
+    if (error?.message.includes("Unauthorized")) {
+      console.warn("User not logged in");
+      // Optional: redirect to login
+      // navigate("/login");
+    }
+  }, [error, navigate]);
 
-        if (res.ok) {
-          const data = await res.json();
-          setUser(data);
-        }
-      } catch (err) {
-        console.error("Not logged in");
-      }
-    };
+  if (loading) return <div className="homepage">Loading...</div>;
 
-    fetchUser();
-  }, []);
+  const user = data?.me;
 
   const handleLogout = async () => {
     try {
-      await fetch("http://localhost:5001/api/logout", {
-        method: "POST",
-        credentials: "include",
-      });
-      setUser(null);
+      await logoutMutation();
       navigate("/");
     } catch (err) {
       console.error("Logout failed", err);
@@ -43,7 +41,6 @@ function Homepage() {
 
   return (
     <div className="homepage">
-      {/* Header */}
       <header className="homepage-header">
         <h1 className="homepage-title">DIAMOND SPORTS MANAGER</h1>
         <nav className="homepage-nav">
@@ -62,7 +59,7 @@ function Homepage() {
           </div>
         </nav>
       </header>
-      {/* Main Content */}
+
       <main className="homepage-main">
         <div className="site-info">
           <p>
@@ -89,3 +86,4 @@ function Homepage() {
 }
 
 export default Homepage;
+

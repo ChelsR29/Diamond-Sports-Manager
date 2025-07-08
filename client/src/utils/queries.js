@@ -1,0 +1,67 @@
+import { gql } from "@apollo/client";
+
+export const GET_ME = gql`
+  query GetMe {
+    me {
+      _id
+      username
+      role
+      teamId
+      team {
+        _id
+        name
+      }
+    }
+  }
+`;
+
+export const GET_TEAMS = gql`
+  query GetTeams {
+    teams {
+      _id
+      name
+    }
+  }
+`;
+
+export const GET_TEAM_PLAYERS = gql`
+  query TeamPlayers($teamId: ID!) {
+    teamPlayers(teamId: $teamId) {
+      _id
+      name
+      number
+      position
+      battingAverage
+      homeruns
+      hits
+      rbis
+    }
+  }
+`;
+
+export const GET_PLAYERS = gql`
+  query GetPlayers($teamId: ID!) {
+    team(id: $teamId) {
+      players {
+        _id
+        name
+        number
+        position
+        battingAverage
+        homeruns
+        hits
+        rbis
+      }
+    }
+  }
+`;
+
+export const GET_LINEUPS = gql`
+  query GetLineups($teamId: ID!) {
+    lineups(teamId: $teamId) {
+      _id
+      name
+      createdAt
+    }
+  }
+`;

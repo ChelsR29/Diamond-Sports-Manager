@@ -1,159 +1,216 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
+import Select from "react-select";
+import { useQuery, useMutation } from "@apollo/client";
+import {
+  ADD_PLAYER,
+  UPDATE_PLAYER,
+  DELETE_PLAYER,
+} from "../utils/mutations";
+import { GET_PLAYERS } from "../utils/queries";
 import "./ManagePlayers.css";
 
-function ManagePlayers({ teamId }) {
+const positionOptions = [
+  { value: "P", label: "P" },
+  { value: "C", label: "C" },
+  { value: "1B", label: "1B" },
+  { value: "2B", label: "2B" },
+  { value: "3B", label: "3B" },
+  { value: "SS", label: "SS" },
+  { value: "LF", label: "LF" },
+  { value: "CF", label: "CF" },
+  { value: "RF", label: "RF" },
+  { value: "DH", label: "DH" },
+  { value: "UTIL", label: "UTIL" },
+];
+
+function ManagePlayers({ teamId, onPlayersFetched }) {
   const [players, setPlayers] = useState([]);
-  const [editingIndex, setEditingIndex] = useState(null);
+  const [editingId, setEditingId] = useState(null);
   const [sortBy, setSortBy] = useState("number");
+
   const [formData, setFormData] = useState({
     name: "",
     number: "",
-    position: "",
+    position: [],
     battingAverage: "",
     homeruns: "",
     hits: "",
     rbis: "",
   });
 
-  useEffect(() => {
-    const fetchPlayers = async () => {
-      try {
-        const res = await fetch(`http://localhost:5001/api/team/${teamId}/players`, {
-          credentials: "include",
-        });
-        if (!res.ok) throw new Error("Failed to fetch players");
-        const data = await res.json();
-        setPlayers(data.players);
-      } catch (err) {
-        console.error("Error loading players:", err);
-      }
-    };
+  const formRef = useRef(null);
 
-    if (teamId) {
-      fetchPlayers();
+  const { data, loading, error } = useQuery(GET_PLAYERS, {
+    variables: { teamId },
+    skip: !teamId,
+    fetchPolicy: "cache-and-network",
+  });
+
+  const [addPlayerMutation] = useMutation(ADD_PLAYER);
+  const [updatePlayerMutation] = useMutation(UPDATE_PLAYER);
+  const [deletePlayerMutation] = useMutation(DELETE_PLAYER);
+
+  // Fetch players from query
+  useEffect(() => {
+  if (data && data.team?.players) {
+    setPlayers(data.team.players);
+    if (onPlayersFetched) {
+      onPlayersFetched(data.team.players); // 👈 Pass to parent
     }
-  }, [teamId]);
+  }
+}, [data]);
+
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
+  const clearForm = () => {
+    setFormData({
+      name: "",
+      number: "",
+      position: [],
+      battingAverage: "",
+      homeruns: "",
+      hits: "",
+      rbis: "",
+    });
+    setEditingId(null);
+  };
+
   const handleAddOrUpdate = async () => {
     if (!formData.name.trim()) return;
 
+    const { __typename, _id, ...rest } = formData;
+    const cleanedFormData = {
+      ...rest,
+      position: Array.isArray(rest.position) ? rest.position : [],
+      homeruns: rest.homeruns ? parseInt(rest.homeruns) : 0,
+      hits: rest.hits ? parseInt(rest.hits) : 0,
+      rbis: rest.rbis ? parseInt(rest.rbis) : 0,
+      team: teamId,
+    };
+
+
+
     try {
-      if (editingIndex !== null) {
-        const playerToUpdate = players[editingIndex];
-        const res = await fetch(`http://localhost:5001/api/player/${playerToUpdate._id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify(formData),
+      if (editingId) {
+        console.log("🛠 Sending update with:", cleanedFormData);
+        const { data } = await updatePlayerMutation({
+          variables: { id: editingId, input: cleanedFormData },
         });
 
-        if (!res.ok) throw new Error("Failed to update player");
-
-        const updatedPlayer = await res.json();
-        const updatedPlayers = [...players];
-        updatedPlayers[editingIndex] = updatedPlayer;
+        const updatedPlayers = players.map((p) =>
+          p._id === editingId ? data.updatePlayer : p
+        );
+        
         setPlayers(updatedPlayers);
-        setEditingIndex(null);
+        onPlayersFetched?.(updatedPlayers);
       } else {
-        const res = await fetch(`http://localhost:5001/api/user/${teamId}/player`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify(formData),
+        const { data } = await addPlayerMutation({
+          variables: { teamId, input: cleanedFormData },
         });
-
-        if (!res.ok) throw new Error("Failed to add player");
-
-        const data = await res.json();
-        setPlayers((prev) => [...prev, data.player]);
+        const newPlayers = [...players, data.addPlayer];
+        setPlayers(newPlayers);
+        onPlayersFetched?.(newPlayers);
       }
 
-      setFormData({
-        name: "",
-        number: "",
-        position: "",
-        battingAverage: "",
-        homeruns: "",
-        hits: "",
-        rbis: "",
-      });
+      clearForm();
     } catch (err) {
-      console.error("Error saving player:", err);
+      console.error("❌ Error saving player:", err);
     }
   };
 
-  const handleEdit = (index) => {
-    setFormData(players[index]);
-    setEditingIndex(index);
+  const handleEdit = (playerId) => {
+    const player = players.find((p) => p._id === playerId);
+    if (player) {
+      setFormData({
+        ...player,
+        position: Array.isArray(player.position) ? player.position : [],
+      });
+      setEditingId(playerId);
+      setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth" }), 0);
+    }
   };
 
-  const handleDelete = async (index) => {
-    const playerToDelete = players[index];
-    if (!window.confirm(`Are you sure you want to delete ${playerToDelete.name}?`)) return;
+  const handleDelete = async (playerId) => {
+    const playerToDelete = players.find((p) => p._id === playerId);
+    if (!playerToDelete) return;
+
+    const confirmDelete = window.confirm(`Are you sure you want to delete ${playerToDelete.name}?`);
+    if (!confirmDelete) return;
 
     try {
-      const res = await fetch(`http://localhost:5001/api/player/${playerToDelete._id}`, {
-        method: "DELETE",
-        credentials: "include",
+      const { data } = await deletePlayerMutation({
+        variables: { id: playerToDelete._id },
       });
 
-      if (!res.ok) throw new Error("Failed to delete player");
+      if (data.deletePlayer) {
+        const updatedPlayers = players.filter((p) => p._id !== playerId);
+        setPlayers(updatedPlayers);
+        onPlayersFetched?.(updatedPlayers);
 
-      const updated = players.filter((_, i) => i !== index);
-      setPlayers(updated);
-
-      if (editingIndex === index) {
-        setFormData({
-          name: "",
-          number: "",
-          position: "",
-          battingAverage: "",
-          homeruns: "",
-          hits: "",
-          rbis: "",
-        });
-        setEditingIndex(null);
+        if (editingId === playerId) clearForm();
+      } else {
+        console.error("❌ Failed to delete player on backend.");
       }
     } catch (err) {
-      console.error("Error deleting player:", err);
+      console.error("❌ Error deleting player:", err);
     }
   };
+
+  if (loading) return <p>Loading players...</p>;
+  if (error) return <p>Error loading players 😢</p>;
 
   return (
-    <div className="manage-players-component">
+    <div className="manage-players-component" ref={formRef}>
       <div className="button-group">
-        {editingIndex !== null && (
-          <button className="update-button" onClick={handleAddOrUpdate}>
-            Update Player
+        {editingId ? (
+          <>
+            <button className="update-button" onClick={handleAddOrUpdate}>
+              Update Player
+            </button>
+            <button className="cancel-button" onClick={clearForm}>
+              Cancel Edit
+            </button>
+          </>
+        ) : (
+          <button className="add-button" onClick={handleAddOrUpdate}>
+            + Add Player
           </button>
         )}
-        <button className="add-button" onClick={handleAddOrUpdate}>
-          + Add Player
-        </button>
       </div>
 
       <div className="player-form">
         <h3>Player Info</h3>
         <div className="form-row">
-          <input type="text" name="name" placeholder="Player Name *" value={formData.name ?? ""} onChange={handleChange} required />
-          <input type="number" name="number" placeholder="Number" value={formData.number ?? ""} onChange={handleChange} />
-          <input type="text" name="position" placeholder="Position" value={formData.position ?? ""} onChange={handleChange} />
-          <input type="text" name="battingAverage" placeholder="Batting Average" value={formData.battingAverage ?? ""} onChange={handleChange} />
+          <input name="name" value={formData.name} onChange={handleChange} placeholder="Player Name *" />
+          <input name="number" value={formData.number} onChange={handleChange} placeholder="Number" />
+          <Select
+            isMulti
+            options={positionOptions}
+            className="react-select-container"
+            classNamePrefix="react-select"
+            value={positionOptions.filter((opt) => formData.position.includes(opt.value))}
+            onChange={(selected) =>
+              setFormData((prev) => ({
+                ...prev,
+                position: selected.map((opt) => opt.value),
+              }))
+            }
+          />
+          <input name="battingAverage" value={formData.battingAverage} onChange={handleChange} placeholder="Batting Average" />
         </div>
         <div className="form-row">
-          <input type="number" name="homeruns" placeholder="Homeruns" value={formData.homeruns ?? ""} onChange={handleChange} />
-          <input type="number" name="hits" placeholder="Hits" value={formData.hits ?? ""} onChange={handleChange} />
-          <input type="number" name="rbis" placeholder="RBIs" value={formData.rbis ?? ""} onChange={handleChange} />
+          <input name="homeruns" value={formData.homeruns} onChange={handleChange} placeholder="Homeruns" />
+          <input name="hits" value={formData.hits} onChange={handleChange} placeholder="Hits" />
+          <input name="rbis" value={formData.rbis} onChange={handleChange} placeholder="RBIs" />
         </div>
       </div>
 
       <div className="sort-toggle">
-        <label>Sort by: </label>
+        <label>Sort by:</label>
         <button className="sort-button" onClick={() => setSortBy(sortBy === "number" ? "name" : "number")}>
           {sortBy === "number" ? "Jersey Number" : "Name"}
         </button>
@@ -161,34 +218,30 @@ function ManagePlayers({ teamId }) {
 
       <div className="player-list">
         {[...players]
-          .sort((a, b) => {
-            if (sortBy === "number") {
-              const hasNumberA = a.number?.trim() !== "";
-              const hasNumberB = b.number?.trim() !== "";
-
-              if (hasNumberA && hasNumberB) return Number(a.number) - Number(b.number);
-              if (hasNumberA) return -1;
-              if (hasNumberB) return 1;
-              return a.name.localeCompare(b.name);
-            } else {
-              return a.name.localeCompare(b.name);
-            }
-          })
+          .sort((a, b) =>
+            sortBy === "number"
+              ? Number(a.number || 0) - Number(b.number || 0)
+              : a.name.localeCompare(b.name)
+          )
           .map((player, index) => (
-            <div key={player._id} className="player-card" onClick={() => handleEdit(index)}>
+            <div key={player._id} className="player-card" onClick={() => handleEdit(player._id)}>
               <p>
                 <strong>
                   {player.number && `#${player.number} `}{player.name}
-                </strong>{" "}
-                — {player.position}
+                </strong> — {player.position?.join(", ")}
               </p>
               <small>
                 AVG: {player.battingAverage} | HR: {player.homeruns} | H: {player.hits} | RBI: {player.rbis}
               </small>
-              <button className="delete-button" onClick={(e) => {
-                e.stopPropagation();
-                handleDelete(index);
-              }}>🗑️</button>
+              <button
+                className="delete-button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleDelete(player._id); // pass ID instead of index
+                }}
+              >
+                🗑️
+              </button>
             </div>
           ))}
       </div>
@@ -197,4 +250,6 @@ function ManagePlayers({ teamId }) {
 }
 
 export default ManagePlayers;
+
+
 

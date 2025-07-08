@@ -1,98 +1,85 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import ManagePlayers from "../components/managePlayers"; // 👈 import the component
+import { useQuery, useMutation } from "@apollo/client";
+import { GET_ME } from "../utils/queries";
+import {
+  CREATE_TEAM,
+  LOGOUT,
+  DELETE_ACCOUNT,
+} from "../utils/mutations";
+import ManagePlayers from "../components/managePlayers";
+import ManageLineups from "../components/manageLineups";
 import "./Profile.css";
 
 function Profile() {
   const navigate = useNavigate();
-  const [user, setUser] = useState(null);
-  const [teamName, setTeamName] = useState("");
-  const [showTeamPrompt, setShowTeamPrompt] = useState(false);
   const [newTeamName, setNewTeamName] = useState("");
-  const [showManagePlayers, setShowManagePlayers] = useState(false); // 👈 toggle for component
+  const [showManagePlayers, setShowManagePlayers] = useState(false);
+  const [showManageLineups, setShowManageLineups] = useState(false);
+
+  const { data, loading, error, refetch } = useQuery(GET_ME, {
+    fetchPolicy: "network-only",
+  });
+
+  const [createTeamMutation] = useMutation(CREATE_TEAM);
+  const [logoutMutation] = useMutation(LOGOUT);
+  const [deleteAccountMutation] = useMutation(DELETE_ACCOUNT);
+
+  const user = data?.me;
+  const teamName = user?.team?.name || "Team";
+  const hasTeam = Boolean(user?.teamId);
 
   useEffect(() => {
-    const fetchProfile = async () => {
-      try {
-        const res = await fetch("http://localhost:5001/api/profile", {
-          method: "GET",
-          credentials: "include",
-        });
-
-        if (res.status === 401) {
-          navigate("/login");
-        } else {
-          const data = await res.json();
-          setUser(data);
-
-          if (data.role === "coach") {
-            if (!data.teamId) {
-              setShowTeamPrompt(true);
-            } else {
-              const teamRes = await fetch(`http://localhost:5001/api/team/${data.teamId}`, {
-                method: "GET",
-                credentials: "include",
-              });
-              const teamData = await teamRes.json();
-              setTeamName(teamData.name);
-            }
-          }
-        }
-      } catch (err) {
-        console.error("Auth error", err);
-        navigate("/login");
-      }
-    };
-
-    fetchProfile();
-  }, [navigate]);
+    if (error?.message.includes("Unauthorized")) {
+      navigate("/login");
+    }
+  }, [error, navigate]);
 
   const handleLogout = async () => {
     try {
-      await fetch("http://localhost:5001/api/logout", {
-        method: "POST",
-        credentials: "include",
-      });
+      await logoutMutation();
       navigate("/");
     } catch (err) {
-      console.error("Logout failed", err);
+      console.error("Logout failed:", err);
     }
   };
 
   const handleDelete = async () => {
     if (!window.confirm("Are you sure you want to delete your account?")) return;
     try {
-      await fetch("http://localhost:5001/api/delete-account", {
-        method: "DELETE",
-        credentials: "include",
-      });
+      await deleteAccountMutation();
       navigate("/");
     } catch (err) {
-      console.error("Account deletion failed", err);
+      console.error("Account deletion failed:", err);
     }
   };
 
   const handleCreateTeam = async () => {
     try {
-      const res = await fetch("http://localhost:5001/api/team", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ name: newTeamName }),
+      const { data } = await createTeamMutation({
+        variables: { name: newTeamName },
       });
 
-      const data = await res.json();
-      if (res.ok) {
-        setTeamName(data.name);
-        setShowTeamPrompt(false);
-      } else {
-        console.error(data.error);
+      if (data?.createTeam) {
+        await refetch();
+        setNewTeamName("");
       }
     } catch (err) {
-      console.error("Team creation failed", err);
+      console.error("Team creation failed:", err);
     }
   };
 
+  const toggleManagePlayers = () => {
+    setShowManagePlayers((prev) => !prev);
+    if (!showManagePlayers) setShowManageLineups(false);
+  };
+
+  const toggleManageLineups = () => {
+    setShowManageLineups((prev) => !prev);
+    if (!showManageLineups) setShowManagePlayers(false);
+  };
+
+  if (loading) return <p>Loading profile...</p>;
   if (!user) return null;
 
   return (
@@ -104,8 +91,9 @@ function Profile() {
           <button onClick={handleLogout} className="homepage-link logout-button">Logout</button>
         </nav>
       </header>
+
       <main className="profile-main">
-        {user.role === "coach" && showTeamPrompt ? (
+        {user.role === "coach" && !hasTeam ? (
           <div className="team-prompt">
             <h2>Welcome, {user.username}!</h2>
             <p>You don't have a team yet. Create one to get started.</p>
@@ -119,24 +107,28 @@ function Profile() {
           </div>
         ) : (
           <>
-            {/* TEAM NAME ABOVE EVERYTHING */}
             <div className="team-title-wrapper">
               <h2 className="team-title">Manage {teamName}</h2>
             </div>
 
-            {/* INLINE LAYOUT */}
             <div className="profile-layout">
               <div className="sidebar">
-                <button className="sidebar-button" onClick={() => setShowManagePlayers(!showManagePlayers)}>
+                <button className="sidebar-button" onClick={toggleManagePlayers}>
                   {showManagePlayers ? "Close Manage Players" : "Manage Players"}
                 </button>
-                <button className="sidebar-button" onClick={() => navigate("/manage-lineups")}>Manage Lineups</button>
-                <button className="sidebar-button delete" onClick={handleDelete}>Delete Account</button>
+                <button className="sidebar-button" onClick={toggleManageLineups}>
+                  {showManageLineups ? "Close Manage Lineups" : "Manage Lineups"}
+                </button>
+                <button className="sidebar-button delete" onClick={handleDelete}>
+                  Delete Account
+                </button>
               </div>
 
               <div className="profile-content">
                 {showManagePlayers ? (
-                  <ManagePlayers teamId={user?.teamId} />
+                  <ManagePlayers teamId={user.teamId} />
+                ) : showManageLineups ? (
+                  <ManageLineups teamId={user.teamId} />
                 ) : (
                   <div className="placeholder-image">
                     <p>Placeholder Image</p>
@@ -152,5 +144,7 @@ function Profile() {
 }
 
 export default Profile;
+
+
 
 
