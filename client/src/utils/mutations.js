@@ -61,12 +61,40 @@ export const DELETE_PLAYER = gql`
   }
 `;
 
-export const ADD_LINEUP = gql`
-  mutation AddLineup($teamId: ID!, $name: String!) {
-    addLineup(teamId: $teamId, name: $name) {
+export const SAVE_LINEUP = gql`
+  mutation SaveLineup($input: LineupInput!) {
+    saveLineup(input: $input) {
       _id
-      name
-      createdAt
+      team
+      gameDate
+      usesDH
+      battingLineup {
+        battingOrder
+        playerId
+        name
+        battingRole
+        fieldPosition
+      }
+      positionAssignments
+    }
+  }
+`;
+
+export const UPDATE_LINEUP = gql`
+  mutation UpdateLineup($id: ID!, $input: LineupInput!) {
+    updateLineup(id: $id, input: $input) {
+      _id
+      team
+      gameDate
+      usesDH
+      battingLineup {
+        battingOrder
+        playerId
+        name
+        battingRole
+        fieldPosition
+      }
+      positionAssignments
     }
   }
 `;
@@ -89,4 +117,3 @@ export const DELETE_ACCOUNT = gql`
     deleteAccount
   }
 `;
-

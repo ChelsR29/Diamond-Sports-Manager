@@ -125,11 +125,6 @@
   color: white;
 }
 
-/* Profile Content (ManagePlayers or Placeholder) */
-.profile-content {
-  flex-grow: 1;
-}
-
 /* Placeholder Styling */
 .placeholder-image {
   flex-grow: 1;
@@ -142,6 +137,40 @@
   font-style: italic;
   color: #6b7280;
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+}
+
+.lineup-list-section {
+  background: #fffff4;
+  padding: 1.5rem;
+  border: 2px solid #002d62;
+  border-radius: 0.75rem;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.05);
+}
+
+.lineup-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.lineup-item {
+  margin-bottom: 1.25rem;
+  border-bottom: 1px dashed #ccc;
+  padding-bottom: 0.75rem;
+}
+
+.lineup-preview li {
+  font-size: 0.95rem;
+  margin-left: 1rem;
+}
+
+.clickable {
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.clickable:hover {
+  background-color: #f0f4ff;
 }
 
 /* Team Prompt Section */

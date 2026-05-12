@@ -1,6 +1,8 @@
 const { gql } = require("apollo-server-express");
 
 const typeDefs = gql`
+  scalar JSON
+
   type User {
     _id: ID!
     username: String!
@@ -21,7 +23,7 @@ const typeDefs = gql`
     _id: ID!
     name: String!
     number: String
-    position: [String],
+    position: [String]
     battingAverage: String
     homeruns: Int
     hits: Int
@@ -40,12 +42,37 @@ const typeDefs = gql`
     team: ID
   }
 
+  type BattingSlot {
+    battingOrder: Int
+    playerId: ID
+    name: String
+    battingRole: String
+    fieldPosition: String
+  }
+
+  input BattingSlotInput {
+    battingOrder: Int
+    playerId: ID
+    name: String
+    battingRole: String
+    fieldPosition: String
+  }
 
   type Lineup {
     _id: ID!
-    name: String!
     team: ID!
-    createdAt: String!
+    gameDate: String!
+    usesDH: Boolean
+    battingLineup: [BattingSlot]
+    positionAssignments: JSON
+  }
+
+  input LineupInput {
+    team: ID!
+    gameDate: String!
+    usesDH: Boolean
+    battingLineup: [BattingSlotInput]
+    positionAssignments: JSON
   }
 
   type AuthPayload {
@@ -81,7 +108,9 @@ const typeDefs = gql`
     addPlayer(teamId: ID!, input: PlayerInput!): Player!
     updatePlayer(id: ID!, input: PlayerInput!): Player
     deletePlayer(id: ID!): Boolean!
-    addLineup(teamId: ID!, name: String!): Lineup!
+
+    saveLineup(input: LineupInput!): Lineup!
+    updateLineup(id: ID!, input: LineupInput!): Lineup!
     deleteLineup(id: ID!): Boolean!
   }
 `;

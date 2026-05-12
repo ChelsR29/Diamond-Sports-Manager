@@ -1,19 +1,87 @@
 const mongoose = require("mongoose");
-const { Schema } = mongoose;
 
-const lineupSchema = new Schema({
-  name: {
-    type: String,
-    required: true,
-  },
+const lineupSchema = new mongoose.Schema({
   team: {
-    type: Schema.Types.ObjectId,
+    type: mongoose.Schema.Types.ObjectId,
     ref: "Team",
     required: true,
   },
-  createdAt: {
-    type: Date,
-    default: Date.now,
+
+  gameDate: {
+    type: String,
+    required: true,
+  },
+
+  usesDH: {
+    type: Boolean,
+    default: false,
+  },
+
+  battingLineup: [
+    {
+      battingOrder: Number,
+
+      playerId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Player",
+      },
+
+      name: String,
+
+      battingRole: String, 
+      // Examples: "CF", "SS", "DH"
+
+      fieldPosition: String,
+      // Examples: "CF", "SS", "" for DH
+    },
+  ],
+
+  positionAssignments: {
+    P: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Player",
+      default: null,
+    },
+    C: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Player",
+      default: null,
+    },
+    "1B": {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Player",
+      default: null,
+    },
+    "2B": {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Player",
+      default: null,
+    },
+    "3B": {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Player",
+      default: null,
+    },
+    SS: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Player",
+      default: null,
+    },
+    LF: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Player",
+      default: null,
+    },
+    CF: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Player",
+      default: null,
+    },
+    RF: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Player",
+      default: null,
+    },
   },
 });
 

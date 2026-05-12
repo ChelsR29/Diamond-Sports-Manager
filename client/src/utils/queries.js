@@ -60,8 +60,17 @@ export const GET_LINEUPS = gql`
   query GetLineups($teamId: ID!) {
     lineups(teamId: $teamId) {
       _id
-      name
-      createdAt
+      team
+      gameDate
+      usesDH
+      battingLineup {
+        battingOrder
+        playerId
+        name
+        battingRole
+        fieldPosition
+      }
+      positionAssignments
     }
   }
 `;

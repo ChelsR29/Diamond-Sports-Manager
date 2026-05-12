@@ -1,11 +1,14 @@
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const GraphQLJSON = require("graphql-type-json"); // ✅ added here
+
 const User = require("../models/User");
 const Team = require("../models/Team");
 const Player = require("../models/Player");
 const Lineup = require("../models/Lineup");
 
 const resolvers = {
+  JSON: GraphQLJSON,
   Query: {
     me: async (_, __, { user }) => {
       if (!user) throw new Error("Unauthorized");
@@ -75,41 +78,41 @@ const resolvers = {
     },
 
     signup: async (_, { username, password, role, teamId, playerName }, { res }) => {
-  const existingUser = await User.findOne({ username });
-  if (existingUser) {
-    throw new Error("Username already exists");
-  }
+      const existingUser = await User.findOne({ username });
+      if (existingUser) {
+        throw new Error("Username already exists");
+      }
 
-  if (role === "coach") {
-    const newCoach = new User({ username, password, role });
-    await newCoach.save();
-    return newCoach;
-  }
+      if (role === "coach") {
+        const newCoach = new User({ username, password, role });
+        await newCoach.save();
+        return newCoach;
+      }
 
-  if (role === "player") {
-    if (!teamId || !playerName) {
-      throw new Error("Team ID and player name are required");
-    }
+      if (role === "player") {
+        if (!teamId || !playerName) {
+          throw new Error("Team ID and player name are required");
+        }
 
-    const team = await Team.findById(teamId);
-    if (!team) throw new Error("Team not found");
+        const team = await Team.findById(teamId);
+        if (!team) throw new Error("Team not found");
 
-    const player = await Player.findOne({ name: playerName, team: teamId });
-    if (!player) throw new Error("Player not found on this team");
+        const player = await Player.findOne({ name: playerName, team: teamId });
+        if (!player) throw new Error("Player not found on this team");
 
-    const newPlayer = new User({
-      username,
-      password,
-      role,
-      teamId,
-    });
+        const newPlayer = new User({
+          username,
+          password,
+          role,
+          teamId,
+        });
 
-    await newPlayer.save();
-    return newPlayer;
-  }
+        await newPlayer.save();
+        return newPlayer;
+      }
 
-  throw new Error("Invalid role");
-},
+      throw new Error("Invalid role");
+    },
 
     logout: async (_, __, { res }) => {
       res.clearCookie("token", {
@@ -228,16 +231,52 @@ const resolvers = {
       }
     },
 
-    addLineup: async (_, { teamId, name }, { user }) => {
-      if (!user || user.role !== "coach") throw new Error("Only coaches can add lineups.");
+    saveLineup: async (_, { input }, { user }) => {
+      if (!user || user.role !== "coach") {
+        throw new Error("Only coaches can save lineups.");
+      }
 
-      const team = await Team.findById(teamId);
+      const team = await Team.findById(input.team);
       if (!team || team.coach.toString() !== user._id.toString()) {
         throw new Error("Unauthorized.");
       }
 
-      const newLineup = await Lineup.create({ name, team: teamId });
+      const existing = await Lineup.findOne({
+        team: input.team,
+        gameDate: input.gameDate,
+      });
+
+      if (existing) {
+        throw new Error("A lineup already exists for this date.");
+      }
+
+      const newLineup = await Lineup.create({
+        ...input,
+      });
+
       return newLineup;
+    },
+
+    updateLineup: async (_, { id, input }, { user }) => {
+      if (!user || user.role !== "coach") {
+        throw new Error("Only coaches can update lineups.");
+      }
+
+      const lineup = await Lineup.findById(id);
+      if (!lineup) throw new Error("Lineup not found.");
+
+      const team = await Team.findById(lineup.team);
+      if (!team || team.coach.toString() !== user._id.toString()) {
+        throw new Error("Unauthorized.");
+      }
+
+      lineup.gameDate = input.gameDate;
+      lineup.usesDH = input.usesDH;
+      lineup.battingLineup = input.battingLineup;
+      lineup.positionAssignments = input.positionAssignments;
+
+      await lineup.save();
+      return lineup;
     },
 
     deleteLineup: async (_, { id }, { user }) => {
@@ -263,5 +302,7 @@ const resolvers = {
     },
   },
 };
+
+
 
 module.exports = { resolvers };

@@ -9,7 +9,7 @@ import {
 import { GET_PLAYERS } from "../utils/queries";
 import "./ManagePlayers.css";
 
-const positionOptions = [
+const fieldPositionOptions = [
   { value: "P", label: "P" },
   { value: "C", label: "C" },
   { value: "1B", label: "1B" },
@@ -19,9 +19,9 @@ const positionOptions = [
   { value: "LF", label: "LF" },
   { value: "CF", label: "CF" },
   { value: "RF", label: "RF" },
-  { value: "DH", label: "DH" },
-  { value: "UTIL", label: "UTIL" },
 ];
+
+const positionOptions = fieldPositionOptions;
 
 function ManagePlayers({ teamId, onPlayersFetched }) {
   const [players, setPlayers] = useState([]);
@@ -160,6 +160,14 @@ function ManagePlayers({ teamId, onPlayersFetched }) {
     }
   };
 
+  const getPlayerPositionLabel = (positions = []) => {
+    if (positions.length > 1) {
+      return `UTIL (${positions.join(", ")})`;
+    }
+
+    return positions[0] || "No position listed";
+  };
+
   if (loading) return <p>Loading players...</p>;
   if (error) return <p>Error loading players 😢</p>;
 
@@ -228,7 +236,7 @@ function ManagePlayers({ teamId, onPlayersFetched }) {
               <p>
                 <strong>
                   {player.number && `#${player.number} `}{player.name}
-                </strong> — {player.position?.join(", ")}
+                </strong> — {getPlayerPositionLabel(player.position)}
               </p>
               <small>
                 AVG: {player.battingAverage} | HR: {player.homeruns} | H: {player.hits} | RBI: {player.rbis}

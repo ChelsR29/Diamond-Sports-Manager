@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation } from "@apollo/client";
-import { GET_ME } from "../utils/queries";
+import { GET_ME, GET_LINEUPS } from "../utils/queries";
 import {
   CREATE_TEAM,
   LOGOUT,
@@ -16,8 +16,25 @@ function Profile() {
   const [newTeamName, setNewTeamName] = useState("");
   const [showManagePlayers, setShowManagePlayers] = useState(false);
   const [showManageLineups, setShowManageLineups] = useState(false);
+  const [selectedLineup, setSelectedLineup] = useState(null);
+
 
   const { data, loading, error, refetch } = useQuery(GET_ME, {
+    fetchPolicy: "network-only",
+  });
+
+  const user = data?.me;
+  const teamName = user?.team?.name || "Team";
+  const hasTeam = Boolean(user?.teamId);
+
+  const {
+    data: lineupData,
+    loading: lineupLoading,
+    error: lineupError,
+    refetch: refetchLineups,
+  } = useQuery(GET_LINEUPS, {
+    variables: { teamId: user?.teamId },
+    skip: !user?.teamId,
     fetchPolicy: "network-only",
   });
 
@@ -25,9 +42,6 @@ function Profile() {
   const [logoutMutation] = useMutation(LOGOUT);
   const [deleteAccountMutation] = useMutation(DELETE_ACCOUNT);
 
-  const user = data?.me;
-  const teamName = user?.team?.name || "Team";
-  const hasTeam = Boolean(user?.teamId);
 
   useEffect(() => {
     if (error?.message.includes("Unauthorized")) {
@@ -123,18 +137,53 @@ function Profile() {
                   Delete Account
                 </button>
               </div>
-
               <div className="profile-content">
                 {showManagePlayers ? (
                   <ManagePlayers teamId={user.teamId} />
                 ) : showManageLineups ? (
-                  <ManageLineups teamId={user.teamId} />
+                  <ManageLineups
+                    teamId={user.teamId}
+                    selectedLineup={selectedLineup}
+                    setSelectedLineup={setSelectedLineup}
+                  />
                 ) : (
-                  <div className="placeholder-image">
-                    <p>Placeholder Image</p>
+                  <div className="lineup-list-section">
+                    <h3 className="section-title">Saved Lineups</h3>
+
+                    {lineupLoading ? (
+                      <p>Loading lineups...</p>
+                    ) : lineupError ? (
+                      <p>Error loading lineups: {lineupError.message}</p>
+                    ) : lineupData?.lineups.length === 0 ? (
+                      <p>No lineups saved yet.</p>
+                    ) : (
+                      <ul className="lineup-list">
+                        {lineupData.lineups.map((lineup) => (
+                          <li
+                            key={lineup._id}
+                            className="lineup-item clickable"
+                            onClick={() => {
+                              setSelectedLineup(lineup);
+                              setShowManageLineups(true);
+                              setShowManagePlayers(false);
+                            }}
+                          >
+                            <strong>{lineup.gameDate}</strong>
+                            <ul className="lineup-preview">
+                              {lineup.battingLineup.map((slot, idx) => (
+                                <li key={idx}>
+                                  {idx + 1}. {slot.name} — {slot.position}
+                                </li>
+                              ))}
+                            </ul>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 )}
               </div>
+
             </div>
           </>
         )}
