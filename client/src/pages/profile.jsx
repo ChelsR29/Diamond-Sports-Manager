@@ -27,6 +27,18 @@ function Profile() {
   const teamName = user?.team?.name || "Team";
   const hasTeam = Boolean(user?.teamId);
 
+  useEffect(() => {
+    if (error?.message.includes("Unauthorized")) {
+      navigate("/login");
+    }
+  }, [error, navigate]);
+
+  useEffect(() => {
+    if (user?.role === "player") {
+      navigate("/team-dashboard");
+    }
+  }, [user, navigate]);
+
   const {
     data: lineupData,
     loading: lineupLoading,
@@ -91,6 +103,18 @@ function Profile() {
   const toggleManageLineups = () => {
     setShowManageLineups((prev) => !prev);
     if (!showManageLineups) setShowManagePlayers(false);
+  };
+
+  const formatLineupDate = (dateString) => {
+  if (!dateString) return "No date";
+
+  const date = new Date(`${dateString}T00:00:00`);
+
+    return date.toLocaleDateString("en-US", {
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    });
   };
 
   if (loading) return <p>Loading profile...</p>;
@@ -158,24 +182,39 @@ function Profile() {
                       <p>No lineups saved yet.</p>
                     ) : (
                       <ul className="lineup-list">
-                        {lineupData.lineups.map((lineup) => (
+                        {[...lineupData.lineups]
+                          .sort((a, b) => new Date(b.gameDate) - new Date(a.gameDate))
+                          .map((lineup) => (
                           <li
                             key={lineup._id}
-                            className="lineup-item clickable"
-                            onClick={() => {
-                              setSelectedLineup(lineup);
-                              setShowManageLineups(true);
-                              setShowManagePlayers(false);
-                            }}
+                            className="lineup-item"
                           >
-                            <strong>{lineup.gameDate}</strong>
-                            <ul className="lineup-preview">
-                              {lineup.battingLineup.map((slot, idx) => (
-                                <li key={idx}>
-                                  {idx + 1}. {slot.name} — {slot.position}
-                                </li>
-                              ))}
-                            </ul>
+                            <details>
+                              <summary onClick={(e) => e.stopPropagation()}>
+                                <strong>{formatLineupDate(lineup.gameDate)}</strong>
+                              </summary>
+
+                              <ul className="lineup-preview">
+                                {lineup.battingLineup.map((slot, idx) => (
+                                  <li key={idx}>
+                                    {idx + 1}. {slot.name} — {slot.battingRole || slot.fieldPosition || "—"}
+                                  </li>
+                                ))}
+                              </ul>
+
+                              <button
+                                className="edit-lineup-button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+
+                                  setSelectedLineup(lineup);
+                                  setShowManageLineups(true);
+                                  setShowManagePlayers(false);
+                                }}
+                              >
+                                Edit Lineup
+                              </button>
+                            </details>
                           </li>
                         ))}
                       </ul>

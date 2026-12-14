@@ -11,6 +11,7 @@ export const GET_ME = gql`
         _id
         name
       }
+      playerId
     }
   }
 `;
@@ -42,6 +43,8 @@ export const GET_TEAM_PLAYERS = gql`
 export const GET_PLAYERS = gql`
   query GetPlayers($teamId: ID!) {
     team(id: $teamId) {
+      _id
+      name
       players {
         _id
         name
@@ -51,6 +54,8 @@ export const GET_PLAYERS = gql`
         homeruns
         hits
         rbis
+        signupCode
+        isClaimed
       }
     }
   }

@@ -1,11 +1,27 @@
-const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const GraphQLJSON = require("graphql-type-json"); // ✅ added here
+const crypto = require("crypto");
+const GraphQLJSON = require("graphql-type-json");
 
 const User = require("../models/User");
 const Team = require("../models/Team");
 const Player = require("../models/Player");
 const Lineup = require("../models/Lineup");
+
+const generateSignupCode = () => {
+  return crypto.randomBytes(4).toString("hex").toUpperCase();
+};
+
+const generateUniqueSignupCode = async () => {
+  let signupCode;
+  let existingPlayer;
+
+  do {
+    signupCode = generateSignupCode();
+    existingPlayer = await Player.findOne({ signupCode });
+  } while (existingPlayer);
+
+  return signupCode;
+};
 
 const resolvers = {
   JSON: GraphQLJSON,
@@ -31,35 +47,63 @@ const resolvers = {
     lineups: async (_, { teamId }, context) => {
       const { user } = context;
 
-      if (!user || user.role !== "coach") {
-        throw new Error("Only coaches can view lineups.");
-      }
-
-      const team = await Team.findById(teamId);
-      if (!team || team.coach.toString() !== user._id.toString()) {
+      if (!user) {
         throw new Error("Unauthorized.");
       }
 
-      return Lineup.find({ team: teamId }).sort({ createdAt: -1 });
+      const team = await Team.findById(teamId);
+
+      if (!team) {
+        throw new Error("Team not found.");
+      }
+
+      // Coaches can only view lineups for their own team
+      if (user.role === "coach") {
+        if (team.coach.toString() !== user._id.toString()) {
+          throw new Error("Unauthorized.");
+        }
+
+        return Lineup.find({ team: teamId }).sort({ gameDate: -1 });
+      }
+
+      // Players can only view lineups for the team they belong to
+      if (user.role === "player") {
+        if (!user.teamId || user.teamId.toString() !== teamId.toString()) {
+          throw new Error("Unauthorized.");
+        }
+
+        return Lineup.find({ team: teamId }).sort({ gameDate: -1 });
+      }
+
+      throw new Error("Invalid role.");
     },
   },
 
   Mutation: {
     login: async (_, { username, password }, { res }) => {
       const user = await User.findOne({ username });
-      if (!user) throw new Error("User not found");
 
-      const isMatch = await user.comparePassword(password); // assuming you're using bcrypt
+      if (!user) {
+        throw new Error("User not found");
+      }
+
+      const isMatch = await user.comparePassword(password);
+
       if (!isMatch) {
         throw new Error("Invalid password");
       }
 
       const token = jwt.sign(
-        { _id: user._id, username: user.username, role: user.role },
+        {
+          _id: user._id,
+          username: user.username,
+          role: user.role,
+          teamId: user.teamId,
+          playerId: user.playerId,
+        },
         process.env.JWT_SECRET,
         { expiresIn: "7d" }
       );
-
 
       res.cookie("token", token, {
         httpOnly: true,
@@ -74,41 +118,68 @@ const resolvers = {
         username: user.username,
         role: user.role,
         teamId: user.teamId,
+        playerId: user.playerId,
       };
     },
 
-    signup: async (_, { username, password, role, teamId, playerName }, { res }) => {
+    signup: async (_, { username, password, role, signupCode }) => {
       const existingUser = await User.findOne({ username });
+
       if (existingUser) {
         throw new Error("Username already exists");
       }
 
       if (role === "coach") {
-        const newCoach = new User({ username, password, role });
+        const newCoach = new User({
+          username,
+          password,
+          role,
+        });
+
         await newCoach.save();
+
         return newCoach;
       }
 
       if (role === "player") {
-        if (!teamId || !playerName) {
-          throw new Error("Team ID and player name are required");
+        if (!signupCode) {
+          throw new Error("A player signup code is required.");
         }
 
-        const team = await Team.findById(teamId);
-        if (!team) throw new Error("Team not found");
+        const normalizedSignupCode = signupCode.trim().toUpperCase();
 
-        const player = await Player.findOne({ name: playerName, team: teamId });
-        if (!player) throw new Error("Player not found on this team");
+        const player = await Player.findOne({
+          signupCode: normalizedSignupCode,
+        });
 
-        const newPlayer = new User({
+        if (!player) {
+          throw new Error("Invalid signup code.");
+        }
+
+        if (player.isClaimed || player.user) {
+          throw new Error("This player has already created an account.");
+        }
+
+        const newPlayerUser = new User({
           username,
           password,
           role,
-          teamId,
+          teamId: player.team,
+          playerId: player._id,
         });
 
-        await newPlayer.save();
-        return newPlayer;
+        await newPlayerUser.save();
+
+        player.user = newPlayerUser._id;
+        player.isClaimed = true;
+
+        // Use undefined instead of null so Mongo does not keep duplicate null values
+        // in a unique sparse signupCode index.
+        player.signupCode = undefined;
+
+        await player.save();
+
+        return newPlayerUser;
       }
 
       throw new Error("Invalid role");
@@ -166,13 +237,29 @@ const resolvers = {
     },
 
     addPlayer: async (_, { teamId, input }, { user }) => {
-      if (!user || user.role !== "coach") throw new Error("Only coaches can add players.");
+      if (!user || user.role !== "coach") {
+        throw new Error("Only coaches can add players.");
+      }
 
       const team = await Team.findById(teamId);
-      if (!team) throw new Error("Team not found.");
-      if (team.coach.toString() !== user._id.toString()) throw new Error("Unauthorized.");
 
-      const player = new Player({ ...input, team: team._id });
+      if (!team) {
+        throw new Error("Team not found.");
+      }
+
+      if (team.coach.toString() !== user._id.toString()) {
+        throw new Error("Unauthorized.");
+      }
+
+      const signupCode = await generateUniqueSignupCode();
+
+      const player = new Player({
+        ...input,
+        team: team._id,
+        signupCode,
+        isClaimed: false,
+      });
+
       await player.save();
 
       team.players.push(player._id);
@@ -299,6 +386,31 @@ const resolvers = {
     team: async (parent) => {
       if (!parent.teamId) return null;
       return await Team.findById(parent.teamId);
+    },
+
+    player: async (parent) => {
+      if (!parent.playerId) return null;
+      return await Player.findById(parent.playerId);
+    },
+  },
+
+  Player: {
+    team: async (parent) => {
+      if (!parent.team) return null;
+
+      // If already populated, return it
+      if (parent.team.name) return parent.team;
+
+      return await Team.findById(parent.team);
+    },
+
+    user: async (parent) => {
+      if (!parent.user) return null;
+
+      // If already populated, return it
+      if (parent.user.username) return parent.user;
+
+      return await User.findById(parent.user);
     },
   },
 };

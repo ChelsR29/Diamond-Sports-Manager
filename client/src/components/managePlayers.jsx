@@ -50,20 +50,23 @@ function ManagePlayers({ teamId, onPlayersFetched }) {
   const [updatePlayerMutation] = useMutation(UPDATE_PLAYER);
   const [deletePlayerMutation] = useMutation(DELETE_PLAYER);
 
-  // Fetch players from query
   useEffect(() => {
-  if (data && data.team?.players) {
-    setPlayers(data.team.players);
-    if (onPlayersFetched) {
-      onPlayersFetched(data.team.players); // 👈 Pass to parent
-    }
-  }
-}, [data]);
+    if (data && data.team?.players) {
+      setPlayers(data.team.players);
 
+      if (onPlayersFetched) {
+        onPlayersFetched(data.team.players);
+      }
+    }
+  }, [data, onPlayersFetched]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
   };
 
   const clearForm = () => {
@@ -76,42 +79,58 @@ function ManagePlayers({ teamId, onPlayersFetched }) {
       hits: "",
       rbis: "",
     });
+
     setEditingId(null);
+  };
+
+  const buildPlayerInput = () => {
+    // Explicitly build only the fields allowed by PlayerInput.
+    // This prevents signupCode, isClaimed, user, __typename, etc.
+    // from accidentally being sent to GraphQL during updates.
+    return {
+      name: formData.name,
+      number: formData.number,
+      position: Array.isArray(formData.position) ? formData.position : [],
+      battingAverage: formData.battingAverage,
+      homeruns: formData.homeruns ? parseInt(formData.homeruns) : 0,
+      hits: formData.hits ? parseInt(formData.hits) : 0,
+      rbis: formData.rbis ? parseInt(formData.rbis) : 0,
+      team: teamId,
+    };
   };
 
   const handleAddOrUpdate = async () => {
     if (!formData.name.trim()) return;
 
-    const { __typename, _id, ...rest } = formData;
-    const cleanedFormData = {
-      ...rest,
-      position: Array.isArray(rest.position) ? rest.position : [],
-      homeruns: rest.homeruns ? parseInt(rest.homeruns) : 0,
-      hits: rest.hits ? parseInt(rest.hits) : 0,
-      rbis: rest.rbis ? parseInt(rest.rbis) : 0,
-      team: teamId,
-    };
-
-
+    const cleanedFormData = buildPlayerInput();
 
     try {
       if (editingId) {
         console.log("🛠 Sending update with:", cleanedFormData);
+
         const { data } = await updatePlayerMutation({
-          variables: { id: editingId, input: cleanedFormData },
+          variables: {
+            id: editingId,
+            input: cleanedFormData,
+          },
         });
 
-        const updatedPlayers = players.map((p) =>
-          p._id === editingId ? data.updatePlayer : p
+        const updatedPlayers = players.map((player) =>
+          player._id === editingId ? data.updatePlayer : player
         );
-        
+
         setPlayers(updatedPlayers);
         onPlayersFetched?.(updatedPlayers);
       } else {
         const { data } = await addPlayerMutation({
-          variables: { teamId, input: cleanedFormData },
+          variables: {
+            teamId,
+            input: cleanedFormData,
+          },
         });
+
         const newPlayers = [...players, data.addPlayer];
+
         setPlayers(newPlayers);
         onPlayersFetched?.(newPlayers);
       }
@@ -124,13 +143,26 @@ function ManagePlayers({ teamId, onPlayersFetched }) {
 
   const handleEdit = (playerId) => {
     const player = players.find((p) => p._id === playerId);
+
     if (player) {
+      // Only load editable fields into the form.
+      // Do not spread the full player object because it now contains
+      // signupCode, isClaimed, user, and GraphQL metadata.
       setFormData({
-        ...player,
+        name: player.name || "",
+        number: player.number || "",
         position: Array.isArray(player.position) ? player.position : [],
+        battingAverage: player.battingAverage || "",
+        homeruns: player.homeruns ?? "",
+        hits: player.hits ?? "",
+        rbis: player.rbis ?? "",
       });
+
       setEditingId(playerId);
-      setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth" }), 0);
+
+      setTimeout(() => {
+        formRef.current?.scrollIntoView({ behavior: "smooth" });
+      }, 0);
     }
   };
 
@@ -138,25 +170,47 @@ function ManagePlayers({ teamId, onPlayersFetched }) {
     const playerToDelete = players.find((p) => p._id === playerId);
     if (!playerToDelete) return;
 
-    const confirmDelete = window.confirm(`Are you sure you want to delete ${playerToDelete.name}?`);
+    const confirmDelete = window.confirm(
+      `Are you sure you want to delete ${playerToDelete.name}?`
+    );
+
     if (!confirmDelete) return;
 
     try {
       const { data } = await deletePlayerMutation({
-        variables: { id: playerToDelete._id },
+        variables: {
+          id: playerToDelete._id,
+        },
       });
 
       if (data.deletePlayer) {
         const updatedPlayers = players.filter((p) => p._id !== playerId);
+
         setPlayers(updatedPlayers);
         onPlayersFetched?.(updatedPlayers);
 
-        if (editingId === playerId) clearForm();
+        if (editingId === playerId) {
+          clearForm();
+        }
       } else {
         console.error("❌ Failed to delete player on backend.");
       }
     } catch (err) {
       console.error("❌ Error deleting player:", err);
+    }
+  };
+
+  const handleCopySignupCode = async (e, signupCode) => {
+    e.stopPropagation();
+
+    if (!signupCode) return;
+
+    try {
+      await navigator.clipboard.writeText(signupCode);
+      alert(`Copied signup code: ${signupCode}`);
+    } catch (err) {
+      console.error("❌ Failed to copy signup code:", err);
+      alert(`Signup code: ${signupCode}`);
     }
   };
 
@@ -179,6 +233,7 @@ function ManagePlayers({ teamId, onPlayersFetched }) {
             <button className="update-button" onClick={handleAddOrUpdate}>
               Update Player
             </button>
+
             <button className="cancel-button" onClick={clearForm}>
               Cancel Edit
             </button>
@@ -192,34 +247,77 @@ function ManagePlayers({ teamId, onPlayersFetched }) {
 
       <div className="player-form">
         <h3>Player Info</h3>
+
         <div className="form-row">
-          <input name="name" value={formData.name} onChange={handleChange} placeholder="Player Name *" />
-          <input name="number" value={formData.number} onChange={handleChange} placeholder="Number" />
+          <input
+            name="name"
+            value={formData.name}
+            onChange={handleChange}
+            placeholder="Player Name *"
+          />
+
+          <input
+            name="number"
+            value={formData.number}
+            onChange={handleChange}
+            placeholder="Number"
+          />
+
           <Select
             isMulti
             options={positionOptions}
             className="react-select-container"
             classNamePrefix="react-select"
-            value={positionOptions.filter((opt) => formData.position.includes(opt.value))}
+            value={positionOptions.filter((opt) =>
+              formData.position.includes(opt.value)
+            )}
             onChange={(selected) =>
               setFormData((prev) => ({
                 ...prev,
-                position: selected.map((opt) => opt.value),
+                position: selected ? selected.map((opt) => opt.value) : [],
               }))
             }
           />
-          <input name="battingAverage" value={formData.battingAverage} onChange={handleChange} placeholder="Batting Average" />
+
+          <input
+            name="battingAverage"
+            value={formData.battingAverage}
+            onChange={handleChange}
+            placeholder="Batting Average"
+          />
         </div>
+
         <div className="form-row">
-          <input name="homeruns" value={formData.homeruns} onChange={handleChange} placeholder="Homeruns" />
-          <input name="hits" value={formData.hits} onChange={handleChange} placeholder="Hits" />
-          <input name="rbis" value={formData.rbis} onChange={handleChange} placeholder="RBIs" />
+          <input
+            name="homeruns"
+            value={formData.homeruns}
+            onChange={handleChange}
+            placeholder="Homeruns"
+          />
+
+          <input
+            name="hits"
+            value={formData.hits}
+            onChange={handleChange}
+            placeholder="Hits"
+          />
+
+          <input
+            name="rbis"
+            value={formData.rbis}
+            onChange={handleChange}
+            placeholder="RBIs"
+          />
         </div>
       </div>
 
       <div className="sort-toggle">
         <label>Sort by:</label>
-        <button className="sort-button" onClick={() => setSortBy(sortBy === "number" ? "name" : "number")}>
+
+        <button
+          className="sort-button"
+          onClick={() => setSortBy(sortBy === "number" ? "name" : "number")}
+        >
           {sortBy === "number" ? "Jersey Number" : "Name"}
         </button>
       </div>
@@ -231,21 +329,57 @@ function ManagePlayers({ teamId, onPlayersFetched }) {
               ? Number(a.number || 0) - Number(b.number || 0)
               : a.name.localeCompare(b.name)
           )
-          .map((player, index) => (
-            <div key={player._id} className="player-card" onClick={() => handleEdit(player._id)}>
+          .map((player) => (
+            <div
+              key={player._id}
+              className="player-card"
+              onClick={() => handleEdit(player._id)}
+            >
               <p>
                 <strong>
-                  {player.number && `#${player.number} `}{player.name}
-                </strong> — {getPlayerPositionLabel(player.position)}
+                  {player.number && `#${player.number} `}
+                  {player.name}
+                </strong>{" "}
+                — {getPlayerPositionLabel(player.position)}
               </p>
+
               <small>
-                AVG: {player.battingAverage} | HR: {player.homeruns} | H: {player.hits} | RBI: {player.rbis}
+                AVG: {player.battingAverage || "-"} | HR:{" "}
+                {player.homeruns ?? 0} | H: {player.hits ?? 0} | RBI:{" "}
+                {player.rbis ?? 0}
               </small>
+
+              <div className="player-signup-info">
+                {player.isClaimed ? (
+                  <span className="claimed-badge">Account claimed</span>
+                ) : player.signupCode ? (
+                  <>
+                    <span>
+                      Signup Code: <strong>{player.signupCode}</strong>
+                    </span>
+
+                    <button
+                      type="button"
+                      className="copy-code-button"
+                      onClick={(e) =>
+                        handleCopySignupCode(e, player.signupCode)
+                      }
+                    >
+                      Copy
+                    </button>
+                  </>
+                ) : (
+                  <span className="no-code-text">
+                    No signup code available
+                  </span>
+                )}
+              </div>
+
               <button
                 className="delete-button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  handleDelete(player._id); // pass ID instead of index
+                  handleDelete(player._id);
                 }}
               >
                 🗑️

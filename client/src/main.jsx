@@ -12,6 +12,7 @@ import App from "./App.jsx";
 import Homepage from "./pages/homepage.jsx";
 import LoginSignup from "./pages/loginSignup.jsx";
 import Profile from "./pages/profile.jsx";
+import TeamDashboard from "./pages/TeamDashboard";
 
 // Apollo Client configuration
 const httpLink = createHttpLink({
@@ -33,6 +34,8 @@ const router = createBrowserRouter([
       { index: true, element: <Homepage /> },
       { path: "login", element: <LoginSignup /> },
       { path: "profile", element: <Profile /> },
+      { path: "/team-dashboard", element: <TeamDashboard /> }
+      
       // Add additional routes as needed
       // { path: "*", element: <NotFound /> },
     ],

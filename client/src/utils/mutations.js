@@ -14,10 +14,23 @@ export const LOGIN = gql`
 
 
 export const SIGNUP = gql`
-  mutation Signup($username: String!, $password: String!, $role: String!, $teamId: ID, $playerName: String) {
-    signup(username: $username, password: $password, role: $role, teamId: $teamId, playerName: $playerName) {
+  mutation Signup(
+    $username: String!
+    $password: String!
+    $role: String!
+    $signupCode: String
+  ) {
+    signup(
+      username: $username
+      password: $password
+      role: $role
+      signupCode: $signupCode
+    ) {
       _id
       username
+      role
+      teamId
+      playerId
     }
   }
 `;
@@ -36,6 +49,14 @@ export const ADD_PLAYER = gql`
     addPlayer(teamId: $teamId, input: $input) {
       _id
       name
+      number
+      position
+      battingAverage
+      homeruns
+      hits
+      rbis
+      signupCode
+      isClaimed
     }
   }
 `;
@@ -51,6 +72,8 @@ export const UPDATE_PLAYER = gql`
       homeruns
       hits
       rbis
+      signupCode
+      isClaimed
     }
   }
 `;

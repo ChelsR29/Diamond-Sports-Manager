@@ -10,6 +10,7 @@ const typeDefs = gql`
     teamId: ID
     playerId: ID
     team: Team
+    player: Player
   }
 
   type Team {
@@ -29,6 +30,11 @@ const typeDefs = gql`
     hits: Int
     rbis: Int
     team: Team!
+
+    # New fields for player account claiming
+    user: User
+    signupCode: String
+    isClaimed: Boolean
   }
 
   input PlayerInput {
@@ -81,6 +87,7 @@ const typeDefs = gql`
     username: String!
     role: String!
     teamId: ID
+    playerId: ID
   }
 
   type Query {
@@ -93,18 +100,19 @@ const typeDefs = gql`
 
   type Mutation {
     login(username: String!, password: String!): AuthPayload!
+
     signup(
       username: String!
       password: String!
       role: String!
-      teamId: ID
-      playerName: String
+      signupCode: String
     ): User!
 
     logout: Boolean!
     deleteAccount: Boolean!
 
     createTeam(name: String!): Team!
+
     addPlayer(teamId: ID!, input: PlayerInput!): Player!
     updatePlayer(id: ID!, input: PlayerInput!): Player
     deletePlayer(id: ID!): Boolean!
@@ -116,4 +124,3 @@ const typeDefs = gql`
 `;
 
 module.exports = { typeDefs };
-

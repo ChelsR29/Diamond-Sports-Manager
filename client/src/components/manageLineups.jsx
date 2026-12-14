@@ -94,29 +94,133 @@ function ManageLineups({ teamId, selectedLineup, setSelectedLineup }) {
     return updated;
   };
 
+  const getCurrentDHPlayerId = () => {
+    const dhSlot = battingLineup.find((slot) => slot.battingRole === "DH");
+    return dhSlot?.playerId || "";
+  };
+
+  const resetLineupForm = () => {
+    setBattingLineup(
+      Array.from({ length: 9 }, (_, index) => ({
+        battingOrder: index + 1,
+        playerId: "",
+        name: "",
+        battingRole: "",
+        fieldPosition: "",
+      }))
+    );
+
+    setPositionAssignments({});
+    setGameDate("");
+    setUsesDH(false);
+    setSelectedLineupId("");
+    setSelectedPosition(null);
+    setPositionCandidates([]);
+  };
+
   // Handlers
   const handlePositionClick = (pos) => {
-    const matchingPlayers = players.filter((p) =>
-      p.position?.includes(pos)
+    const dhPlayerId = getCurrentDHPlayerId();
+
+    const matchingPlayers = players.filter(
+      (p) => p.position?.includes(pos) && p._id !== dhPlayerId
     );
+
     setSelectedPosition(pos);
     setPositionCandidates(matchingPlayers);
   };
 
+  const handleToggleDH = (index) => {
+    setBattingLineup((prevLineup) => {
+      const updatedLineup = [...prevLineup];
+      const slot = updatedLineup[index];
+
+      if (!slot.playerId) {
+        alert("Select a player before marking them as DH.");
+        return prevLineup;
+      }
+
+      const isCurrentlyDH = slot.battingRole === "DH";
+
+      // If unchecking DH
+      if (isCurrentlyDH) {
+        updatedLineup[index] = {
+          ...slot,
+          battingRole: slot.fieldPosition || "",
+        };
+
+        const stillHasDH = updatedLineup.some(
+          (s, i) => i !== index && s.battingRole === "DH"
+        );
+
+        setUsesDH(stillHasDH);
+
+        return updatedLineup;
+      }
+
+      // Clear any existing DH
+      const existingDHIndex = updatedLineup.findIndex(
+        (s) => s.battingRole === "DH"
+      );
+
+      if (existingDHIndex !== -1) {
+        updatedLineup[existingDHIndex] = {
+          ...updatedLineup[existingDHIndex],
+          battingRole: updatedLineup[existingDHIndex].fieldPosition || "",
+        };
+      }
+
+      // Set this player as DH
+      updatedLineup[index] = {
+        ...slot,
+        battingRole: "DH",
+        fieldPosition: "",
+      };
+
+      setPositionAssignments((prevAssignments) =>
+        clearPlayerFromField(slot.playerId, prevAssignments)
+      );
+
+      setUsesDH(true);
+
+      return updatedLineup;
+    });
+  };
+
+  const buildLineupInput = () => {
+    const cleanedBattingLineup = battingLineup.map((slot, index) => ({
+      battingOrder: index + 1,
+      playerId: slot.playerId || "",
+      name: slot.name || "",
+      battingRole: slot.battingRole || "",
+      fieldPosition: slot.fieldPosition || "",
+    }));
+
+    return {
+      team: teamId,
+      gameDate,
+      usesDH,
+      battingLineup: cleanedBattingLineup,
+      positionAssignments,
+    };
+  };
+
   const handleSaveLineup = async () => {
     try {
+      const lineupInput = buildLineupInput();
+
       const { data } = await saveLineup({
         variables: {
-          input: {
-            team: teamId,
-            gameDate,
-            usesDH,
-            battingLineup,
-            positionAssignments,
-          }
+          input: lineupInput,
         },
       });
-      console.log("✅ Lineup saved:", data.saveLineup);
+
+      const savedLineup = data.saveLineup;
+
+      // The new lineup now exists, so switch into editing mode.
+      setSelectedLineupId(savedLineup._id);
+
+      console.log("✅ Lineup saved:", savedLineup);
       alert("Lineup saved successfully!");
     } catch (err) {
       console.error("❌ Error saving lineup:", err);
@@ -131,18 +235,17 @@ function ManageLineups({ teamId, selectedLineup, setSelectedLineup }) {
         return;
       }
 
+      const lineupInput = buildLineupInput();
+
+      console.log("Lineup input being updated:", lineupInput);
+
       const { data } = await updateLineup({
         variables: {
           id: selectedLineupId,
-          input: {
-            team: teamId,
-            gameDate,
-            usesDH,
-            battingLineup,
-            positionAssignments,
-          }
+          input: lineupInput,
         },
       });
+
       console.log("✅ Lineup updated:", data.updateLineup);
       alert("Lineup updated successfully!");
     } catch (err) {
@@ -159,11 +262,17 @@ function ManageLineups({ teamId, selectedLineup, setSelectedLineup }) {
       }
 
       const { data } = await deleteLineup({
-        variables: { id: selectedLineupId },
+        variables: {
+          id: selectedLineupId,
+        },
       });
 
-      console.log("✅ Lineup deleted:", data.deleteLineup);
-      alert("Lineup deleted successfully!");
+      if (data.deleteLineup) {
+        resetLineupForm();
+
+        console.log("✅ Lineup deleted:", data.deleteLineup);
+        alert("Lineup deleted successfully!");
+      }
     } catch (err) {
       console.error("❌ Error deleting lineup:", err);
       alert("Failed to delete lineup.");
@@ -171,47 +280,53 @@ function ManageLineups({ teamId, selectedLineup, setSelectedLineup }) {
   };
 
   const handleDrop = (e, toPos) => {
-  e.preventDefault();
+    e.preventDefault();
 
-  if (!draggedFrom || draggedFrom === toPos) {
-    setDraggedFrom(null);
-    return;
-  }
-
-  setPositionAssignments((prevAssignments) => {
-    const updatedAssignments = { ...prevAssignments };
-
-    const draggedPlayerId = updatedAssignments[draggedFrom];
-    const targetPlayerId = updatedAssignments[toPos];
-
-    updatedAssignments[toPos] = draggedPlayerId;
-
-    if (targetPlayerId) {
-      updatedAssignments[draggedFrom] = targetPlayerId;
-    } else {
-      delete updatedAssignments[draggedFrom];
+    if (!draggedFrom || draggedFrom === toPos) {
+      setDraggedFrom(null);
+      return;
     }
 
-    setBattingLineup((prevLineup) =>
-      prevLineup.map((slot) => {
-        if (slot.playerId === draggedPlayerId) {
-          return { ...slot, fieldPosition: toPos, battingRole: toPos };
-        }
+    setPositionAssignments((prevAssignments) => {
+      const updatedAssignments = { ...prevAssignments };
 
-        if (slot.playerId === targetPlayerId) {
-          return { ...slot, fieldPosition: draggedFrom, battingRole: draggedFrom };
-        }
+      const draggedPlayerId = updatedAssignments[draggedFrom];
+      const targetPlayerId = updatedAssignments[toPos];
 
-        return slot;
-      })
+      const dhPlayerId = getCurrentDHPlayerId();
+
+      if (draggedPlayerId === dhPlayerId || targetPlayerId === dhPlayerId) {
+        alert("The DH cannot be assigned to a field position.");
+        return prevAssignments;
+      }
+
+      updatedAssignments[toPos] = draggedPlayerId;
+
+      if (targetPlayerId) {
+        updatedAssignments[draggedFrom] = targetPlayerId;
+      } else {
+        delete updatedAssignments[draggedFrom];
+      }
+
+      setBattingLineup((prevLineup) =>
+        prevLineup.map((slot) => {
+          if (slot.playerId === draggedPlayerId) {
+            return { ...slot, fieldPosition: toPos, battingRole: toPos };
+          }
+
+          if (slot.playerId === targetPlayerId) {
+            return { ...slot, fieldPosition: draggedFrom, battingRole: draggedFrom };
+          }
+
+          return slot;
+        })
     );
 
     return updatedAssignments;
-  });
+    });
 
-  setDraggedFrom(null);
-};
-
+    setDraggedFrom(null);
+  };
 
   const getPositionStyle = (pos) => {
     const offsetX = 8; // Half of 100px width
@@ -231,6 +346,15 @@ function ManageLineups({ teamId, selectedLineup, setSelectedLineup }) {
 
     return map[pos] || { top: `calc(50% - ${offsetY}px)`, left: `calc(50% - ${offsetX}px)` };
   };
+
+  const usedPlayerIds = new Set([
+    ...battingLineup.map((slot) => slot.playerId).filter(Boolean),
+    ...Object.values(positionAssignments).filter(Boolean),
+  ]);
+
+  const benchPlayers = players.filter(
+    (player) => !usedPlayerIds.has(player._id)
+  );
 
 
   if (loading) return <p>Loading players...</p>;
@@ -415,7 +539,10 @@ function ManageLineups({ teamId, selectedLineup, setSelectedLineup }) {
                                 return updatedLineup;
                               }
 
-                              const primaryPosition = selectedPlayer.position?.[0] || "";
+                              const primaryPosition =
+                                oldSlot.battingRole === "DH"
+                                  ? "DH"
+                                  : selectedPlayer.position?.[0] || "";
 
                               // UPDATE LINEUP SLOT
                               updatedLineup[index] = {
@@ -502,6 +629,16 @@ function ManageLineups({ teamId, selectedLineup, setSelectedLineup }) {
                           placeholder="POS"
                           style={{ flex: 1 }}
                         />
+
+                        <label style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                          <input
+                            type="checkbox"
+                            checked={slot.battingRole === "DH"}
+                            disabled={!slot.playerId}
+                            onChange={() => handleToggleDH(index)}
+                          />
+                          DH
+                        </label>
                       </div>
                     )}
                   </Draggable>
@@ -517,28 +654,55 @@ function ManageLineups({ teamId, selectedLineup, setSelectedLineup }) {
 
       {/* Button Group */}
       <div className="button-group mt-4">
-        <button className="add-button" onClick={handleSaveLineup}>
-          Save
-        </button>
-        <button className="update-button" onClick={handleUpdateLineup}>
-          Update
-        </button>
-        <button className="cancel-button" onClick={handleDeleteLineup}>
-          Delete
-        </button>
+        {selectedLineupId ? (
+          <>
+            <button
+              type="button"
+              className="update-button"
+              onClick={handleUpdateLineup}
+            >
+              Update Lineup
+            </button>
+
+            <button
+              type="button"
+              className="cancel-button"
+              onClick={handleDeleteLineup}
+            >
+              Delete Lineup
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="add-button"
+            onClick={handleSaveLineup}
+          >
+            Save Lineup
+          </button>
+        )}
       </div>
 
       {/* Bench / Subs */}
       <section className="lineup-section mt-6">
-        <h3 className="section-title">Bench / Subs</h3>
-        <div className="grid grid-cols-3 gap-2">
-          {[...Array(5)].map((_, i) => (
-            <React.Fragment key={i}>
-              <input placeholder={`Bench ${i + 1}`} className="input" readOnly />
-              <input placeholder="Player Name" className="input" />
-              <input placeholder="POS" className="input" />
-            </React.Fragment>
-          ))}
+        <h3 className="section-title">Bench Players</h3>
+
+        <div className="player-list">
+          {benchPlayers.length > 0 ? (
+            benchPlayers.map((player) => (
+              <div key={player._id} className="player-box">
+                <strong>
+                  {player.number && `#${player.number} `}
+                  {player.name}
+                </strong>
+                <span> — {player.position?.join(", ") || "No position listed"}</span>
+              </div>
+            ))
+          ) : (
+            <p style={{ textAlign: "center", color: "#374151" }}>
+              No bench players available.
+            </p>
+          )}
         </div>
       </section>
 
@@ -633,7 +797,7 @@ function ManageLineups({ teamId, selectedLineup, setSelectedLineup }) {
                     }
 
                     // If lineup is full but DH is being used, allow pitcher to be field-only
-                    if (usesDH && selectedPosition === "P") {
+                    if (usesDH) {
                       setPositionAssignments((prevAssignments) => {
                         let updatedAssignments = clearPlayerFromField(player._id, prevAssignments);
                         updatedAssignments[selectedPosition] = player._id;
