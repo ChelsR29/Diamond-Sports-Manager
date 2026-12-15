@@ -23,59 +23,100 @@ const generateUniqueSignupCode = async () => {
   return signupCode;
 };
 
+// Normalize MongoDB ObjectIds and populated documents.
+const idString = (value) => {
+  return value == null ? null : String(value._id ?? value);
+};
+
+// Compare MongoDB document IDs.
+const sameId = (a, b) => {
+  return idString(a) !== null && idString(a) === idString(b);
+};
+
+// Verify that a user is authorized to access a team.
+const requireTeamAccess = async (user, teamId) => {
+  if (!user || !teamId) {
+    throw new Error("Unauthorized.");
+  }
+
+  const team = await Team.findById(idString(teamId));
+
+  if (!team) {
+    throw new Error("Unauthorized.");
+  }
+
+  // Verify coach ownership.
+  if (
+    user.role === "coach" &&
+    sameId(team.coach, user._id)
+  ) {
+    return team;
+  }
+
+  // Verify active player membership.
+  if (
+    user.role === "player" &&
+    sameId(user.teamId, team._id) &&
+    user.playerId
+  ) {
+    const membership = await Player.exists({
+      _id: user.playerId,
+      team: team._id,
+      user: user._id,
+      isClaimed: true,
+    });
+
+    if (membership) {
+      return team;
+    }
+  }
+
+  throw new Error("Unauthorized.");
+};
+
 const resolvers = {
   JSON: GraphQLJSON,
   Query: {
     me: async (_, __, { user }) => {
       if (!user) throw new Error("Unauthorized");
+
       const foundUser = await User.findById(user._id);
       return foundUser;
     },
 
-    teams: async () => {
-      return await Team.find().populate("coach").populate("players");
-    },
-
-    team: async (_, { id }) => {
-      return await Team.findById(id).populate("coach").populate("players");
-    },
-
-    teamPlayers: async (_, { teamId }) => {
-      return await Player.find({ team: teamId });
-    },
-
-    lineups: async (_, { teamId }, context) => {
-      const { user } = context;
-
+    teams: async (_, __, { user }) => {
       if (!user) {
         throw new Error("Unauthorized.");
       }
 
-      const team = await Team.findById(teamId);
-
-      if (!team) {
-        throw new Error("Team not found.");
-      }
-
-      // Coaches can only view lineups for their own team
+      // Coaches can only retrieve teams they own.
       if (user.role === "coach") {
-        if (team.coach.toString() !== user._id.toString()) {
-          throw new Error("Unauthorized.");
-        }
-
-        return Lineup.find({ team: teamId }).sort({ gameDate: -1 });
+        return Team.find({ coach: user._id });
       }
 
-      // Players can only view lineups for the team they belong to
+      // Players can only retrieve their own team.
       if (user.role === "player") {
-        if (!user.teamId || user.teamId.toString() !== teamId.toString()) {
-          throw new Error("Unauthorized.");
-        }
-
-        return Lineup.find({ team: teamId }).sort({ gameDate: -1 });
+        return [await requireTeamAccess(user, user.teamId)];
       }
 
-      throw new Error("Invalid role.");
+      throw new Error("Unauthorized.");
+    },
+
+    team: async (_, { id }, { user }) => {
+      return requireTeamAccess(user, id);
+    },
+
+    teamPlayers: async (_, { teamId }, { user }) => {
+      const team = await requireTeamAccess(user, teamId);
+
+      return Player.find({ team: team._id });
+    },
+
+    lineups: async (_, { teamId }, { user }) => {
+      const team = await requireTeamAccess(user, teamId);
+
+      return Lineup.find({ team: team._id })
+        .sort({ gameDate: -1 });
     },
   },
 
@@ -269,17 +310,69 @@ const resolvers = {
     },
 
     updatePlayer: async (_, { id, input }, { user }) => {
-      if (!user || user.role !== "coach") throw new Error("Only coaches can update players.");
+    // Only authenticated coaches can update players.
+      if (!user || user.role !== "coach") {
+        throw new Error("Only coaches can update players.");
+      }
 
       const player = await Player.findById(id);
-      if (!player) throw new Error("Player not found.");
+
+      if (!player) {
+        throw new Error("Player not found.");
+      }
 
       const team = await Team.findById(player.team);
-      if (!team) throw new Error("Team not found.");
-      if (team.coach.toString() !== user._id.toString()) throw new Error("Unauthorized.");
 
-      const updated = await Player.findByIdAndUpdate(id, input, { new: true }).populate("team");
-      if (!updated) throw new Error("Failed to update player.");
+      if (!team) {
+        throw new Error("Team not found.");
+      }
+
+      // Verify that the coach owns the player's team.
+      if (!sameId(team.coach, user._id)) {
+        throw new Error("Unauthorized.");
+      }
+
+      // Explicitly allow only editable player fields.
+      const {
+        name,
+        number,
+        position,
+        battingAverage,
+        homeruns,
+        hits,
+        rbis,
+      } = input;
+
+      // Exclude fields that were not provided.
+      const changes = Object.fromEntries(
+        Object.entries({
+          name,
+          number,
+          position,
+          battingAverage,
+          homeruns,
+          hits,
+          rbis,
+        }).filter(([, value]) => value !== undefined)
+      );
+
+      const updated = await Player.findOneAndUpdate(
+        {
+          _id: id,
+          team: team._id,
+        },
+        {
+          $set: changes,
+        },
+        {
+          new: true,
+          runValidators: true,
+        }
+      );
+
+      if (!updated) {
+        throw new Error("Failed to update player.");
+      }
 
       return updated;
     },
@@ -383,34 +476,111 @@ const resolvers = {
   },
 
   User: {
-    team: async (parent) => {
-      if (!parent.teamId) return null;
-      return await Team.findById(parent.teamId);
+    team: async (parent, _, { user }) => {
+      // Users can retrieve their own team relationship.
+      if (
+        !user ||
+        !sameId(parent._id, user._id) ||
+        !parent.teamId
+      ) {
+        return null;
+      }
+
+      return requireTeamAccess(user, parent.teamId);
     },
 
-    player: async (parent) => {
-      if (!parent.playerId) return null;
-      return await Player.findById(parent.playerId);
+    player: async (parent, _, { user }) => {
+      // Users can retrieve their own linked player profile.
+      if (
+        !user ||
+        !sameId(parent._id, user._id) ||
+        !parent.playerId
+      ) {
+        return null;
+      }
+
+      const team = await requireTeamAccess(
+        user,
+        parent.teamId
+      );
+
+      return Player.findOne({
+        _id: parent.playerId,
+        team: team._id,
+        user: user._id,
+      });
+    },
+  },
+
+  Team: {
+    players: async (parent, _, { user }) => {
+      const team = await requireTeamAccess(
+        user,
+        parent._id
+      );
+
+      return Player.find({ team: team._id });
+    },
+
+    coach: async (parent, _, { user }) => {
+      const team = await requireTeamAccess(
+        user,
+        parent._id
+      );
+
+      return User.findById(idString(team.coach));
     },
   },
 
   Player: {
-    team: async (parent) => {
-      if (!parent.team) return null;
-
-      // If already populated, return it
-      if (parent.team.name) return parent.team;
-
-      return await Team.findById(parent.team);
+    team: async (parent, _, { user }) => {
+      return requireTeamAccess(user, parent.team);
     },
 
-    user: async (parent) => {
-      if (!parent.user) return null;
+    user: async (parent, _, { user }) => {
+      if (!user || !parent.user) {
+        return null;
+      }
 
-      // If already populated, return it
-      if (parent.user.username) return parent.user;
+      const team = await requireTeamAccess(
+        user,
+        parent.team
+      );
 
-      return await User.findById(parent.user);
+      const isOwnAccount = sameId(
+        parent.user,
+        user._id
+      );
+
+      const isOwningCoach =
+        user.role === "coach" &&
+        sameId(team.coach, user._id);
+
+      if (!isOwnAccount && !isOwningCoach) {
+        return null;
+      }
+
+      return User.findById(idString(parent.user));
+    },
+
+    signupCode: async (parent, _, { user }) => {
+      if (!user || user.role !== "coach") {
+        return null;
+      }
+
+      if (!parent.team || parent.isClaimed || parent.user) {
+        return null;
+      }
+
+      const team = await Team.findById(
+        idString(parent.team)
+      );
+
+      if (!team || !sameId(team.coach, user._id)) {
+        return null;
+      }
+
+      return parent.signupCode ?? null;
     },
   },
 };

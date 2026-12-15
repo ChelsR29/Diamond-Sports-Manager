@@ -9,7 +9,7 @@ import {
 } from "../utils/mutations";
 import ManagePlayers from "../components/managePlayers";
 import ManageLineups from "../components/manageLineups";
-import "./Profile.css";
+import "./profile.css";
 
 function Profile() {
   const navigate = useNavigate();

@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useApolloClient } from "@apollo/client";
 import { GET_ME } from "../utils/queries";
 import { LOGOUT } from "../utils/mutations";
-import "./Homepage.css";
+import "./homepage.css";
 
 function Homepage() {
   const navigate = useNavigate();

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation } from "@apollo/client";
 import { LOGIN, SIGNUP } from "../utils/mutations";
-import "./LoginSignup.css";
+import "./loginSignup.css";
 
 function LoginSignup() {
   const navigate = useNavigate();

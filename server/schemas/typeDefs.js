@@ -45,7 +45,6 @@ const typeDefs = gql`
     homeruns: Int
     hits: Int
     rbis: Int
-    team: ID
   }
 
   type BattingSlot {

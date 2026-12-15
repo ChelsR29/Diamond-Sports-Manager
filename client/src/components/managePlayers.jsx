@@ -7,7 +7,7 @@ import {
   DELETE_PLAYER,
 } from "../utils/mutations";
 import { GET_PLAYERS } from "../utils/queries";
-import "./ManagePlayers.css";
+import "./managePlayers.css";
 
 const fieldPositionOptions = [
   { value: "P", label: "P" },
@@ -95,7 +95,6 @@ function ManagePlayers({ teamId, onPlayersFetched }) {
       homeruns: formData.homeruns ? parseInt(formData.homeruns) : 0,
       hits: formData.hits ? parseInt(formData.hits) : 0,
       rbis: formData.rbis ? parseInt(formData.rbis) : 0,
-      team: teamId,
     };
   };
 

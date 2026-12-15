@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useApolloClient } from "@apollo/client";
 import { GET_ME, GET_LINEUPS, GET_TEAM_PLAYERS } from "../utils/queries";
 import { LOGOUT } from "../utils/mutations";
-import "./TeamDashboard.css";
+import "./teamDashboard.css";
 
 function TeamDashboard() {
   const navigate = useNavigate();
