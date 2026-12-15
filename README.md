@@ -180,29 +180,29 @@ Here's a preview of the application thus far:
 ### Coach Dashboard
 
 #### Dashboard Overview
-![Coach Dashboard](src/assets/images/coach-dashboard.png)
+![Coach Dashboard](client/src/assets/images/coach-dashboard.png)
 *A centralized dashboard for coaches to access team information, manage player rosters, and organize game lineups.*
 
 #### Lineup Management
-![Lineup Manager](src/assets/images/manage-lineups.png)
+![Lineup Manager](client/src/assets/images/manage-lineups.png)
 *An interactive lineup builder featuring drag-and-drop functionality, fielding position assignments, batting order configuration, designated hitter support, and bench management.*
 
 #### Player Management
-![Player Manager](src/assets/images/manage-players.png)
+![Player Manager](client/src/assets/images/manage-players.png)
 *A roster management interface that allows coaches to add, edit, and remove players, manage individual statistics, and facilitate player account registration.*
 
 ### Player Dashboard
 
 #### Dashboard Overview
-![Player Dashboard](src/assets/images/player-dashboard.png)
+![Player Dashboard](client/src/assets/images/player-dashboard.png)
 *A personalized dashboard displaying individual player information, team affiliation, eligible fielding positions, and performance statistics.*
 
 #### Game Lineups
-![View Lineups](src/assets/images/view-lineups.png)
+![View Lineups](client/src/assets/images/view-lineups.png)
 *An overview of upcoming game lineups, allowing players to view their assigned fielding positions, placement in the batting order, and overall lineup configuration.*
 
 #### Team Roster
-![View Team](src/assets/images/view-team.png)
+![View Team](client/src/assets/images/view-team.png)
 *An interactive, sortable team roster displaying teammates, jersey numbers, eligible fielding positions, and individual player statistics.*
 
 ---
