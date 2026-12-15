@@ -107,7 +107,7 @@ function LoginSignup() {
   return (
     <div className="login-signup-page">
       <header className="login-header">
-        <h1 className="login-title">LINEUP MANAGER</h1>
+        <h1 className="login-title">DIAMOND SPORTS MANAGER</h1>
 
         <div className="login-nav">
           <a href="/" className="homepage-link">
